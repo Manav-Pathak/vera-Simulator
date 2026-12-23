@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>VERA Simulator</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script defer src="/assets/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell header-row">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <div>
+          <h1>VERA Simulator</h1>
+          <div class="subtitle">Verifier Error &amp; Recovery Analysis</div>
+        </div>
+      </div>
+      <a href="/docs" target="_blank" rel="noopener" class="docs">API docs</a>
+    </div>
+  </header>
+
+  <main class="shell">
+    <nav class="tabs" aria-label="Dashboard views" role="tablist">
+      <button type="button" role="tab" id="live-tab" aria-selected="true" aria-controls="live">Simulator</button>
+      <button type="button" role="tab" id="experiments-tab" aria-selected="false" aria-controls="experiments" tabindex="-1">Experiments</button>
+    </nav>
+
+    <section id="live" role="tabpanel" aria-labelledby="live-tab" class="layout">
+      <form id="scenario" class="panel controls">
+        <h2>Scenario</h2>
+        <div class="fields">
+          <label>Workflow
+            <select name="workflow"><option value="linear">Linear cascade</option><option value="order">E-commerce order</option><option value="airline">Airline · τ²-Bench #12</option></select>
+          </label>
+          <p id="airline-tip" class="hint" hidden>Try false acceptance at step 4. Run the standard loop, then switch to risk-aware and run again.</p>
+          <label id="length-field">Workflow length
+            <input name="length" type="number" min="2" max="30" value="12" required>
+          </label>
+          <label id="order-field" hidden>Order template
+            <select name="order_template" id="order-options"></select>
+          </label>
+          <label>Injection mode
+            <select name="mode"><option value="manual">Manual fault</option><option value="random">Random faults</option><option value="clean">No injected faults</option></select>
+          </label>
+          <div id="manual-fields" class="fields">
+            <label>Fault type
+              <select name="fault">
+                <option value="false_acceptance">False acceptance</option>
+                <option value="false_rejection">False rejection</option>
+                <option value="agent_error">Agent execution error</option>
+              </select>
+            </label>
+            <label><span class="range-label">Error injection step <output id="fault-number" for="fault-step">4</output></span>
+              <input name="fault_step" id="fault-step" type="range" min="1" max="12" value="4">
+              <span class="hint" id="fault-name"></span>
+            </label>
+          </div>
+          <fieldset>
+            <legend>Recovery strategy</legend>
+            <label class="radio"><input type="radio" name="policy" value="standard" checked> Standard verifier loop</label>
+            <label class="radio"><input type="radio" name="policy" value="risk_aware"> Risk-aware controller</label>
+            <label class="radio"><input type="radio" name="policy" value="always_check"> Always double-check</label>
+            <label class="radio"><input type="radio" name="policy" value="no_verifier"> No verifier</label>
+            <label class="radio"><input type="radio" name="policy" value="oracle"> Perfect primary verifier</label>
+          </fieldset>
+          <details>
+            <summary>Advanced settings</summary>
+            <div class="advanced">
+              <label>Random seed <input type="number" name="seed" required min="0" max="4294967295" value="42"></label>
+              <label>Agent error (%) <input type="number" name="agent_error_rate" required min="0" max="100" step="0.1" value="10"></label>
+              <label>False acceptance (%) <input type="number" name="false_acceptance_rate" required min="0" max="100" step="0.1" value="20"></label>
+              <label>False rejection (%) <input type="number" name="false_rejection_rate" required min="0" max="100" step="0.1" value="7"></label>
+              <label>Revision regression (%) <input type="number" name="revision_regression_rate" required min="0" max="100" step="0.1" value="45"></label>
+              <label>Independent check error (%) <input type="number" name="check_error_rate" required min="0" max="100" step="0.1" value="0"></label>
+              <label>Risk threshold (%) <input type="number" name="risk_threshold" required min="0" max="100" step="0.1" value="58"></label>
+              <label>Independent check budget <input type="number" name="check_budget" required min="0" max="120" value="8"></label>
+              <label>Retries per step <input type="number" name="max_retries" required min="0" max="4" value="2"></label>
+              <p class="hint">Agent error, verifier error and revision rates apply in Random faults mode. Independent check settings also apply in manual runs.</p>
+            </div>
+          </details>
+          <button class="primary" id="run" type="submit">Run simulation <span aria-hidden="true">→</span></button>
+          <p class="error" id="run-error" role="alert" hidden></p>
+        </div>
+      </form>
+
+      <div class="run-column">
+        <section class="panel airline" id="airline-case" hidden>
+          <h2>Can both passengers upgrade for $650?</h2>
+          <p>Reservation YAX4DR · Boston → Orlando → Minneapolis. Both passengers must fly in the same cabin. Add two free bags even if the upgrade costs too much.</p>
+          <p class="hint">Adapted from <a class="docs" href="https://github.com/sierra-research/tau2-bench/blob/main/data/tau2/domains/airline/tasks.json#L678-L755" target="_blank" rel="noopener">τ²-Bench airline task 12</a>. VERA simulates seven steps from five reference actions. No live agent or airline tools.</p>
+        </section>
+        <section class="panel trace">
+          <div class="section-heading">
+            <div><h2>Execution trajectory</h2><p id="trace-caption" class="hint">Run a scenario to inspect the steps.</p></div>
+            <span id="outcome" class="outcome" role="status">Ready</span>
+          </div>
+          <div class="metrics" id="metrics">
+            <div><span>Corrupted steps</span><strong id="corrupted">—</strong></div>
+            <div><span>Recovery checks</span><strong id="checks">—</strong></div>
+            <div><span>Task completion</span><strong id="completion">—</strong></div>
+          </div>
+          <div id="trajectory" class="trajectory" aria-label="Workflow steps"></div>
+          <div id="airline-results" class="airline" hidden>
+            <div class="section-heading"><h3>Airline decision</h3><button type="button" id="save-airline">Export steps CSV</button></div>
+            <p id="airline-outcome"></p>
+            <div class="table-scroll"><table>
+              <thead><tr><th>Step</th><th>Expected</th><th>Actual</th><th>Status</th></tr></thead>
+              <tbody id="airline-rows"></tbody>
+            </table></div>
+            <p class="hint">Per passenger, the upgrade costs ($350 − $122) + ($499 − $127) = $600. For two, $1,200 exceeds the $650 limit.</p>
+          </div>
+          <div class="trace-footer">
+            <div class="legend">
+              <span class="key correct">Correct</span><span class="key recovered">Recovered</span><span class="key corrupted">Corrupted</span>
+              <span class="key propagated">Propagated</span><span class="key blocked">Halted / blocked</span>
+            </div>
+            <div class="actions">
+              <button type="button" id="replay" disabled>Replay</button>
+              <button type="button" id="save-run" disabled>Export JSON</button>
+            </div>
+          </div>
+        </section>
+        <section class="panel inspect" id="inspect" hidden aria-labelledby="inspect-title">
+          <div class="section-heading"><h2 id="inspect-title">Step details</h2><span id="step-status" class="outcome"></span></div>
+          <p id="step-links" class="hint"></p>
+          <div class="outputs"><div><h3>Committed output</h3><pre id="step-output"></pre></div><div><h3>Ground truth</h3><pre id="step-truth"></pre></div></div>
+          <div id="attempts"></div>
+        </section>
+        <section class="panel log-panel">
+          <h2>Execution log</h2>
+          <ol id="execution-log" class="log"><li>Run a simulation to generate a log.</li></ol>
+        </section>
+      </div>
+    </section>
+
+    <section id="experiments" role="tabpanel" aria-labelledby="experiments-tab" hidden>
+      <div class="panel experiment-controls">
+        <div class="section-heading">
+          <div><h2>Policy comparison</h2><p class="hint">Run the same seeded scenarios across all five policies. Workflow and advanced settings come from the Simulator tab.</p></div>
+          <button type="button" id="save-experiment" disabled>Export CSV</button>
+        </div>
+        <form id="experiment-form" class="experiment-form">
+          <label>Trials <input type="number" name="trials" value="200" min="1" max="1000" required></label>
+          <label>Trial faults
+            <select name="mode"><option value="random">Random faults</option><option value="manual">Simulator's selected fault</option><option value="clean">No injected faults</option></select>
+          </label>
+          <button class="primary" type="submit" id="run-experiment">Run experiments <span aria-hidden="true">→</span></button>
+        </form>
+        <p id="experiment-state" class="hint" role="status"></p>
+        <p class="error" id="experiment-error" role="alert" hidden></p>
+        <div id="comparison" hidden>
+          <div class="viz" id="success-chart" aria-label="Task success rate by policy"></div>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Policy</th><th>Success</th><th>VID (pp)</th><th>Avg. corrupted</th><th>Avg. affected</th><th>Avg. checks</th><th>Avg. retries</th><th>Verifier accuracy</th></tr></thead>
+            <tbody id="experiment-rows"></tbody>
+          </table></div>
+          <p class="hint">VID subtracts the failure rate with a perfect primary verifier. Affected steps include corrupted, halted and blocked steps.</p>
+        </div>
+      </div>
+      <div class="experiment-grid">
+        <section class="panel">
+          <h2>Damage by fault position</h2>
+          <p id="position-copy" class="hint">After an experiment, compare both policies with one fault injected at each position.</p>
+          <div id="position-chart" class="positions"></div>
+        </section>
+        <section class="panel">
+          <h2>Workflow length vs. reliability</h2>
+          <p class="hint">Theoretical probability that every step succeeds when fatal errors are independent and there is no recovery.</p>
+          <label for="fatal-rate" class="range-label">Fatal error per step <output for="fatal-rate" id="fatal-value">5%</output></label>
+          <input type="range" id="fatal-rate" min="0" max="20" value="5">
+          <div id="theory-chart" class="viz"></div>
+          <p class="hint formula">P(success) = (1 − p)<sup>n</sup></p>
+        </section>
+      </div>
+    </section>
+    <noscript><p>Enable JavaScript to use the dashboard, or call the simulation endpoints from API docs.</p></noscript>
+  </main>
+</body>
+</html>

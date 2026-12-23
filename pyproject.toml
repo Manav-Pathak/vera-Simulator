@@ -1,0 +1,13 @@
+[project]
+name = "vera-simulator"
+version = "1.0.0"
+description = "Local verifier error and recovery simulator"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pydantic>=2.10,<3",
+    "uvicorn>=0.34,<1",
+]
+
+[tool.uv]
+package = false
